@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hava Proqnozu və Xəbərdarlıq — Azərbaycan</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path>
+            <path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path>
+            <path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path>
+            <path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path>
+            <path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="app-title">Hava Proqnozu</h1>
+          <p class="app-subtitle">Azərbaycan üzrə real vaxt hava məlumatları</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Əsas Məkan Seçimi Bölməsi -->
+      <section class="card location-picker-card" aria-labelledby="location-picker-heading">
+        <div class="picker-top">
+          <div>
+            <h2 id="location-picker-heading" class="picker-title">Məkan seç</h2>
+            <p class="picker-subtitle">Ölkə: <strong>Azərbaycan</strong> — axtarış edin və ya bölgələr üzrə seçin</p>
+          </div>
+
+          <div class="mode-tabs" role="tablist" aria-label="Məkan seçim üsulu">
+            <button
+              type="button"
+              id="tab-search"
+              class="mode-tab is-active"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-search"
+            >
+              Axtarışla tap
+            </button>
+            <button
+              type="button"
+              id="tab-browse"
+              class="mode-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-browse"
+            >
+              Bölgələr üzrə seç
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel 1: Axtarışla tap -->
+        <div id="panel-search" class="mode-panel" role="tabpanel" aria-labelledby="tab-search">
+          <form id="search-form" class="search-form" novalidate>
+            <label for="location-input" class="visually-hidden">Şəhər və ya rayon adı</label>
+            <div class="search-input-group">
+              <input
+                type="search"
+                id="location-input"
+                name="location"
+                class="search-input"
+                placeholder="Şəhər, rayon və ya qəsəbə yazın — məsələn, Mərdəkan"
+                autocomplete="off"
+                enterkeyhint="search"
+              >
+              <button type="submit" id="search-button" class="search-button">
+                Axtar
+              </button>
+              <button type="button" id="geolocate-btn" class="geolocate-button" title="Olduğum yerin havasını göstər">
+                📍 Olduğum yer
+              </button>
+            </div>
+          </form>
+
+          <div class="quick-cities" aria-label="Tez-tez baxılan şəhərlər">
+            <span class="quick-cities-label">Tez seçim:</span>
+            <div class="quick-cities-list">
+              <button type="button" class="quick-city-btn" data-city="Bakı">Bakı</button>
+              <button type="button" class="quick-city-btn" data-city="Gəncə">Gəncə</button>
+              <button type="button" class="quick-city-btn" data-city="Sumqayıt">Sumqayıt</button>
+              <button type="button" class="quick-city-btn" data-city="Lənkəran">Lənkəran</button>
+              <button type="button" class="quick-city-btn" data-city="Şəki">Şəki</button>
+              <button type="button" class="quick-city-btn" data-city="Naxçıvan">Naxçıvan</button>
+              <button type="button" class="quick-city-btn" data-city="Quba">Quba</button>
+              <button type="button" class="quick-city-btn" data-city="Şuşa">Şuşa</button>
+            </div>
+          </div>
+
+          <div id="search-results-wrap" class="results-wrap hidden">
+            <div class="results-header">
+              <h3 class="results-heading">Tapılan məkanlar</h3>
+              <span id="search-results-count" class="results-count"></span>
+            </div>
+            <ul id="search-results-list" class="location-grid"></ul>
+          </div>
+        </div>
+
+        <!-- Panel 2: Bölgələr üzrə seç -->
+        <div id="panel-browse" class="mode-panel hidden" role="tabpanel" aria-labelledby="tab-browse">
+          <div class="browse-nav-bar">
+            <button type="button" id="browse-back-btn" class="back-btn hidden">
+              ← Geri
+            </button>
+            <nav id="browse-breadcrumb" class="breadcrumb" aria-label="İnzibati bölgü yolu"></nav>
+          </div>
+
+          <div class="browse-filter-wrap">
+            <label for="browse-filter-input" class="visually-hidden">Siyahıda süz</label>
+            <input
+              type="search"
+              id="browse-filter-input"
+              class="browse-filter-input"
+              placeholder="Bu siyahıda süz (məsələn, Abşeron, Saray)..."
+              autocomplete="off"
+            >
+          </div>
+
+          <div id="browse-stage-header" class="results-header">
+            <h3 id="browse-stage-title" class="results-heading">Bölgələr</h3>
+            <span id="browse-stage-count" class="results-count"></span>
+          </div>
+
+          <ul id="browse-list" class="location-grid"></ul>
+        </div>
+
+        <!-- Status / Yüklənmə / Boş nəticə / Xəta -->
+        <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite">
+          <span id="status-spinner" class="spinner hidden" aria-hidden="true"></span>
+          <p id="status-message" class="status-message"></p>
+        </div>
+      </section>
+
+      <!-- Hava Məlumatı Paneli -->
+      <div id="weather-content" class="weather-content hidden">
+        <section class="card current-weather-card" aria-labelledby="current-location-name">
+          <div class="current-header">
+            <div>
+              <span class="selected-badge">Seçilmiş məkan</span>
+              <h2 id="current-location-name" class="current-location"></h2>
+              <p id="current-location-meta" class="current-meta"></p>
+            </div>
+            <div class="current-header-actions">
+              <button type="button" id="refresh-weather-btn" class="refresh-btn" title="Məlumatı yenilə">
+                ↻ Yenilə
+              </button>
+              <p id="current-update-time" class="update-time"></p>
+            </div>
+          </div>
+
+          <div class="current-main">
+            <div class="current-temp-group">
+              <div id="current-icon" class="current-icon-wrap" aria-hidden="true"></div>
+              <div class="current-temp-values">
+                <span id="current-temp" class="current-temp"></span>
+                <span id="current-condition" class="current-condition"></span>
+                <span id="current-minmax" class="current-minmax"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span class="metric-label">Hiss olunan</span>
+              <span id="metric-apparent" class="metric-value"></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Rütubət</span>
+              <span id="metric-humidity" class="metric-value"></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Külək</span>
+              <span id="metric-wind" class="metric-value"></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Yağıntı</span>
+              <span id="metric-precipitation" class="metric-value"></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Atmosfer təzyiqi</span>
+              <span id="metric-pressure" class="metric-value"></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Buludluluq</span>
+              <span id="metric-cloud" class="metric-value"></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">UV indeksi (maks.)</span>
+              <span id="metric-uv" class="metric-value"></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Günəş (çıxış / batış)</span>
+              <span id="metric-sun" class="metric-value"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card hourly-section" aria-labelledby="hourly-heading">
+          <div class="section-header">
+            <h2 id="hourly-heading" class="section-title">Saatlıq proqnoz</h2>
+            <span class="section-hint">Növbəti 24 saat</span>
+          </div>
+          <div id="hourly-list" class="hourly-list" tabindex="0" aria-label="Saatlıq proqnoz siyahısı"></div>
+        </section>
+
+        <section class="card daily-section" aria-labelledby="daily-heading">
+          <div class="section-header">
+            <h2 id="daily-heading" class="section-title">7 günlük proqnoz</h2>
+            <span class="section-hint">Minimum və maksimum temperatur</span>
+          </div>
+          <ul id="daily-list" class="daily-list"></ul>
+        </section>
+      </div>
+
+      <section class="card info-notice" aria-labelledby="info-heading">
+        <h2 id="info-heading" class="info-title">Məlumat və xəbərdarlıq haqqında qeyd</h2>
+        <p class="info-text">
+          Bu tətbiq Open-Meteo API vasitəsilə real vaxt meteoroloji proqnoz məlumatlarını göstərir.
+          Hazırda Open-Meteo tərəfindən Azərbaycan üçün rəsmi fövqəladə hava xəbərdarlıqları təqdim olunmadığı üçün
+          tətbiq yalnız proqnoz göstəricilərini əks etdirir və rəsmi təhlükə xəbərdarlığı göndərmir.
+        </p>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>
+        Məlumat:
+        <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+        • Məkanlar:
+        <a href="https://nominatim.openstreetmap.org" target="_blank" rel="noopener noreferrer">OpenStreetMap Nominatim</a>
+      </p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
