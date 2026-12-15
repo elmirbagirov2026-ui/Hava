@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hava Proqnozu və Xəbərdarlıq — Azərbaycan</title>
+  <title>Hava Proqnozu — Azərbaycan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Noto+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-time-of-day="day">
   <div class="app-shell">
     <header class="app-header">
       <div class="header-brand">
         <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2"></path>
             <path d="M12 20v2"></path>
@@ -23,20 +26,20 @@
             <path d="m19.07 4.93-1.41 1.41"></path>
           </svg>
         </div>
-        <div>
+        <div class="brand-copy">
           <h1 class="app-title">Hava Proqnozu</h1>
-          <p class="app-subtitle">Azərbaycan üzrə real vaxt hava məlumatları</p>
+          <p class="app-subtitle">Azərbaycan üzrə real vaxt meteoroloji müşahidə</p>
         </div>
       </div>
     </header>
 
     <main class="main-content">
-      <!-- Əsas Məkan Seçimi Bölməsi -->
-      <section class="card location-picker-card" aria-labelledby="location-picker-heading">
+      <!-- Məkan Seçimi Paneli -->
+      <section class="panel location-picker-card" aria-labelledby="location-picker-heading">
         <div class="picker-top">
           <div>
-            <h2 id="location-picker-heading" class="picker-title">Məkan seç</h2>
-            <p class="picker-subtitle">Ölkə: <strong>Azərbaycan</strong> — axtarış edin və ya bölgələr üzrə seçin</p>
+            <h2 id="location-picker-heading" class="picker-title">Məkan seçimi</h2>
+            <p class="picker-subtitle">Azərbaycan şəhərləri, rayonları və qəsəbələri</p>
           </div>
 
           <div class="mode-tabs" role="tablist" aria-label="Məkan seçim üsulu">
@@ -48,7 +51,7 @@
               aria-selected="true"
               aria-controls="panel-search"
             >
-              Axtarışla tap
+              Axtarış
             </button>
             <button
               type="button"
@@ -58,7 +61,7 @@
               aria-selected="false"
               aria-controls="panel-browse"
             >
-              Bölgələr üzrə seç
+              Bölgələr
             </button>
           </div>
         </div>
@@ -73,7 +76,7 @@
                 id="location-input"
                 name="location"
                 class="search-input"
-                placeholder="Şəhər, rayon və ya qəsəbə yazın — məsələn, Mərdəkan"
+                placeholder="Şəhər, rayon və ya qəsəbə (məs. Mərdəkan)"
                 autocomplete="off"
                 enterkeyhint="search"
               >
@@ -81,13 +84,17 @@
                 Axtar
               </button>
               <button type="button" id="geolocate-btn" class="geolocate-button" title="Olduğum yerin havasını göstər">
-                📍 Olduğum yer
+                <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"></path>
+                  <circle cx="12" cy="11" r="2.2"></circle>
+                </svg>
+                <span>Olduğum yer</span>
               </button>
             </div>
           </form>
 
           <div class="quick-cities" aria-label="Tez-tez baxılan şəhərlər">
-            <span class="quick-cities-label">Tez seçim:</span>
+            <span class="quick-cities-label">Əsas şəhərlər</span>
             <div class="quick-cities-list">
               <button type="button" class="quick-city-btn" data-city="Bakı">Bakı</button>
               <button type="button" class="quick-city-btn" data-city="Gəncə">Gəncə</button>
@@ -113,7 +120,7 @@
         <div id="panel-browse" class="mode-panel hidden" role="tabpanel" aria-labelledby="tab-browse">
           <div class="browse-nav-bar">
             <button type="button" id="browse-back-btn" class="back-btn hidden">
-              ← Geri
+              Geri qayıt
             </button>
             <nav id="browse-breadcrumb" class="breadcrumb" aria-label="İnzibati bölgü yolu"></nav>
           </div>
@@ -124,7 +131,7 @@
               type="search"
               id="browse-filter-input"
               class="browse-filter-input"
-              placeholder="Bu siyahıda süz (məsələn, Abşeron, Saray)..."
+              placeholder="Siyahıda süz (məs. Abşeron, Saray)..."
               autocomplete="off"
             >
           </div>
@@ -146,16 +153,20 @@
 
       <!-- Hava Məlumatı Paneli -->
       <div id="weather-content" class="weather-content hidden">
-        <section class="card current-weather-card" aria-labelledby="current-location-name">
+        <section class="hero-card current-weather-card" data-weather="clear" aria-labelledby="current-location-name">
           <div class="current-header">
-            <div>
-              <span class="selected-badge">Seçilmiş məkan</span>
+            <div class="location-identity">
+              <span class="selected-badge">Cari müşahidə</span>
               <h2 id="current-location-name" class="current-location"></h2>
               <p id="current-location-meta" class="current-meta"></p>
             </div>
             <div class="current-header-actions">
               <button type="button" id="refresh-weather-btn" class="refresh-btn" title="Məlumatı yenilə">
-                ↻ Yenilə
+                <svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+                  <polyline points="21 3 21 9 15 9"></polyline>
+                </svg>
+                <span>Yenilə</span>
               </button>
               <p id="current-update-time" class="update-time"></p>
             </div>
@@ -208,7 +219,7 @@
           </div>
         </section>
 
-        <section class="card hourly-section" aria-labelledby="hourly-heading">
+        <section class="panel hourly-section" aria-labelledby="hourly-heading">
           <div class="section-header">
             <h2 id="hourly-heading" class="section-title">Saatlıq proqnoz</h2>
             <span class="section-hint">Növbəti 24 saat</span>
@@ -216,17 +227,17 @@
           <div id="hourly-list" class="hourly-list" tabindex="0" aria-label="Saatlıq proqnoz siyahısı"></div>
         </section>
 
-        <section class="card daily-section" aria-labelledby="daily-heading">
+        <section class="panel daily-section" aria-labelledby="daily-heading">
           <div class="section-header">
             <h2 id="daily-heading" class="section-title">7 günlük proqnoz</h2>
-            <span class="section-hint">Minimum və maksimum temperatur</span>
+            <span class="section-hint">Günlük temperatur aralığı</span>
           </div>
           <ul id="daily-list" class="daily-list"></ul>
         </section>
       </div>
 
-      <section class="card info-notice" aria-labelledby="info-heading">
-        <h2 id="info-heading" class="info-title">Məlumat və xəbərdarlıq haqqında qeyd</h2>
+      <section class="info-notice" aria-labelledby="info-heading">
+        <h2 id="info-heading" class="info-title">Məlumat mənbəyi haqqında qeyd</h2>
         <p class="info-text">
           Bu tətbiq Open-Meteo API vasitəsilə real vaxt meteoroloji proqnoz məlumatlarını göstərir.
           Hazırda Open-Meteo tərəfindən Azərbaycan üçün rəsmi fövqəladə hava xəbərdarlıqları təqdim olunmadığı üçün
@@ -237,9 +248,10 @@
 
     <footer class="app-footer">
       <p>
-        Məlumat:
+        Proqnoz məlumatları:
         <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
-        • Məkanlar:
+        <span class="footer-sep" aria-hidden="true">/</span>
+        Məkan kataloqu:
         <a href="https://nominatim.openstreetmap.org" target="_blank" rel="noopener noreferrer">OpenStreetMap Nominatim</a>
       </p>
     </footer>
