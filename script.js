@@ -60,10 +60,13 @@ let activeController = null;
 let requestCounter = 0;
 let selectedLocationId = null;
 let currentSelectedLocation = null;
+let hasRenderedWeather = false;
 
 // API-dən gələn bütün etibarlı Azərbaycan məkanlarını id üzrə saxlayır (statik uydurma siyahı yoxdur)
 const apiLocationsMap = new Map();
 let regionsLoadedFromApi = false;
+let regionsLoadPromise = null;
+let browseNavigationToken = 0;
 let browsePath = []; // Seçilmiş inzibati səviyyələr: [admin1, admin2, admin3, admin4]
 
 // Open-Meteo Geocoding API prefiks axtarışı üçün ən azı 3 simvol tələb edir
@@ -142,8 +145,12 @@ function createWeatherIcon(iconType, isDay = 1) {
       addEl("path", { d: "M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" });
     }
   } else if (iconType === "partly-cloudy") {
-    addEl("path", { d: "M12 3v1.5M5.6 5.6l1.1 1.1M3 12h1.5M18.4 5.6l-1.1 1.1" });
-    addEl("circle", { cx: 11, cy: 10, r: 3 });
+    if (isDay === 0) {
+      addEl("path", { d: "M13.5 3.5a5.2 5.2 0 0 0 5.8 6.9A5.5 5.5 0 0 1 13.5 3.5z" });
+    } else {
+      addEl("path", { d: "M12 3v1.5M5.6 5.6l1.1 1.1M3 12h1.5M18.4 5.6l-1.1 1.1" });
+      addEl("circle", { cx: 11, cy: 10, r: 3 });
+    }
     addEl("path", { d: "M8 19h8.5a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.2 11.5 3.75 3.75 0 0 0 8 19z", fill: "currentColor", "fill-opacity": "0.18" });
   } else if (iconType === "cloudy") {
     addEl("path", { d: "M6.5 19h10.5a4 4 0 0 0 .6-7.95 5.5 5.5 0 0 0-10.7-1.2A4.2 4.2 0 0 0 6.5 19z" });
@@ -255,15 +262,18 @@ function buildQueryVariants(rawQuery) {
 /**
  * API nəticəsinin etibarlı Azərbaycan məkanı olduğunu yoxlayır və keşə əlavə edir.
  */
-function isValidAzerbaijanLocation(item) {
+function isValidLocation(item) {
   return (
     item &&
-    item.country_code === "AZ" &&
     typeof item.name === "string" &&
     item.name.trim() !== "" &&
     typeof item.latitude === "number" &&
     typeof item.longitude === "number"
   );
+}
+
+function isValidAzerbaijanLocation(item) {
+  return isValidLocation(item) && item.country_code === "AZ";
 }
 
 const AZ_PLACE_NAME_MAP = {
@@ -280,7 +290,9 @@ const AZ_PLACE_NAME_MAP = {
   "lankaran": "Lənkəran",
   "shaki": "Şəki",
   "sheki": "Şəki",
+  "saki": "Şəki",
   "nakhchivan": "Naxçıvan",
+  "naxcivan": "Naxçıvan",
   "khachmaz": "Xaçmaz",
   "khizi": "Xızı",
   "siazan": "Siyəzən",
@@ -293,10 +305,13 @@ const AZ_PLACE_NAME_MAP = {
   "qazakh": "Qazax",
   "aghstafa": "Ağstafa",
   "agstafa": "Ağstafa",
+  "agsu": "Ağsu",
+  "aghsu": "Ağsu",
   "shamkir": "Şəmkir",
   "gadabay": "Gədəbəy",
   "dashkasan": "Daşkəsən",
   "goygol": "Göygöl",
+  "goranboy": "Goranboy",
   "samukh": "Samux",
   "barda": "Bərdə",
   "tartar": "Tərtər",
@@ -330,9 +345,17 @@ const AZ_PLACE_NAME_MAP = {
   "bilasuvar": "Biləsuvar",
   "jalilabad": "Cəlilabad",
   "masalli": "Masallı",
+  "lerik": "Lerik",
   "yardimli": "Yardımlı",
+  "astara": "Astara",
   "neftchala": "Neftçala",
+  "salyan": "Salyan",
+  "sabirabad": "Sabirabad",
+  "tovuz": "Tovuz",
+  "zaqatala": "Zaqatala",
   "balakan": "Balakən",
+  "quba": "Quba",
+  "qusar": "Qusar",
   "absheron": "Abşeron",
   "khirdalan": "Xırdalan",
   "mardakan": "Mərdəkan",
@@ -348,9 +371,14 @@ function localizeAzPlaceName(value) {
   const trimmed = value.trim();
   if (!trimmed) return "";
 
-  const lower = trimmed.toLocaleLowerCase("az");
-  if (Object.prototype.hasOwnProperty.call(AZ_PLACE_NAME_MAP, lower)) {
-    return AZ_PLACE_NAME_MAP[lower];
+  const lowerEn = trimmed.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(AZ_PLACE_NAME_MAP, lowerEn)) {
+    return AZ_PLACE_NAME_MAP[lowerEn];
+  }
+
+  const lowerAz = trimmed.toLocaleLowerCase("az");
+  if (Object.prototype.hasOwnProperty.call(AZ_PLACE_NAME_MAP, lowerAz)) {
+    return AZ_PLACE_NAME_MAP[lowerAz];
   }
   return trimmed;
 }
@@ -368,8 +396,10 @@ const AZ_ADMIN_NAME_MAP = {
   "sumgayit": "Sumqayıt şəhəri",
   "sumgayit city": "Sumqayıt şəhəri",
   "mingachevir": "Mingəçevir şəhəri",
+  "mingachevir city": "Mingəçevir şəhəri",
   "mingəçevir şəhəri": "Mingəçevir şəhəri",
   "shirvan": "Şirvan şəhəri",
+  "shirvan city": "Şirvan şəhəri",
   "şirvan": "Şirvan şəhəri",
   "khankendi": "Xankəndi şəhəri",
   "xankəndi şəhəri": "Xankəndi şəhəri",
@@ -384,6 +414,7 @@ const AZ_ADMIN_NAME_MAP = {
   "agdam rayon": "Ağdam rayonu",
   "ağdam rayonu": "Ağdam rayonu",
   "agsu rayon": "Ağsu rayonu",
+  "aghsu rayon": "Ağsu rayonu",
   "astara rayon": "Astara rayonu",
   "balakan rayon": "Balakən rayonu",
   "barda rayon": "Bərdə rayonu",
@@ -416,10 +447,13 @@ const AZ_ADMIN_NAME_MAP = {
   "kurdamir rayon": "Kürdəmir rayonu",
   "lachin rayon": "Laçın rayonu",
   "laçın rayonu": "Laçın rayonu",
+  "lankaran": "Lənkəran şəhəri",
+  "lankaran city": "Lənkəran şəhəri",
   "lankaran rayon": "Lənkəran rayonu",
   "lerik rayon": "Lerik rayonu",
   "masalli rayon": "Masallı rayonu",
   "nakhchivan": "Naxçıvan Muxtar Respublikası",
+  "nakhchivan city": "Naxçıvan şəhəri",
   "nakhchivan autonomous republic": "Naxçıvan Muxtar Respublikası",
   "neftchala rayon": "Neftçala rayonu",
   "oghuz rayon": "Oğuz rayonu",
@@ -435,6 +469,7 @@ const AZ_ADMIN_NAME_MAP = {
   "samukh rayon": "Samux rayonu",
   "shabran rayon": "Şabran rayonu",
   "shaki": "Şəki şəhəri",
+  "shaki rayon": "Şəki rayonu",
   "şəki": "Şəki şəhəri",
   "shamakhi rayon": "Şamaxı rayonu",
   "shamkir rayon": "Şəmkir rayonu",
@@ -456,9 +491,14 @@ function localizeAzAdminName(value) {
   const trimmed = value.trim();
   if (!trimmed) return "";
 
-  const lower = trimmed.toLocaleLowerCase("az");
-  if (Object.prototype.hasOwnProperty.call(AZ_ADMIN_NAME_MAP, lower)) {
-    return AZ_ADMIN_NAME_MAP[lower];
+  const lowerEn = trimmed.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(AZ_ADMIN_NAME_MAP, lowerEn)) {
+    return AZ_ADMIN_NAME_MAP[lowerEn];
+  }
+
+  const lowerAz = trimmed.toLocaleLowerCase("az");
+  if (Object.prototype.hasOwnProperty.call(AZ_ADMIN_NAME_MAP, lowerAz)) {
+    return AZ_ADMIN_NAME_MAP[lowerAz];
   }
 
   return trimmed
@@ -471,8 +511,9 @@ function localizeAzAdminName(value) {
 function normalizeNameForMatch(name) {
   if (typeof name !== "string") return "";
   return name
-    .toLocaleLowerCase("az")
-    .replace(/\b(şəhəri|rayonu|qəsəbəsi|kəndi|inzibati ərazisi|city|rayon|district)\b/g, "")
+    .replace(/İ/g, "i")
+    .replace(/I/g, "i")
+    .toLowerCase()
     .replace(/[ə]/g, "e")
     .replace(/[ı]/g, "i")
     .replace(/[ö]/g, "o")
@@ -480,6 +521,7 @@ function normalizeNameForMatch(name) {
     .replace(/[ş]/g, "s")
     .replace(/[ç]/g, "c")
     .replace(/[ğ]/g, "g")
+    .replace(/(^|\s)(seheri|rayonu|qesebesi|kendi|inzibati\s+erazisi|muxtar\s+respublikasi|city|rayon|district)(?=\s|$)/g, " ")
     .replace(/[^a-z0-9]/g, "")
     .trim();
 }
@@ -489,10 +531,11 @@ function hasAzerbaijaniLetters(text) {
 }
 
 function localizeLocationFields(loc) {
+  const isAz = !loc.country_code || loc.country_code === "AZ";
   return {
     ...loc,
     name: localizeAzPlaceName(loc.name),
-    country: "Azərbaycan",
+    country: isAz ? "Azərbaycan" : (loc.country || ""),
     admin1: localizeAzAdminName(loc.admin1),
     admin2: localizeAzAdminName(loc.admin2),
     admin3: localizeAzAdminName(loc.admin3),
@@ -511,7 +554,12 @@ function isSamePlace(a, b) {
   const nameA = normalizeNameForMatch(a.name);
   const nameB = normalizeNameForMatch(b.name);
 
-  if (latDiff < 0.008 && lonDiff < 0.008 && (nameA === nameB || nameA.includes(nameB) || nameB.includes(nameA))) {
+  if (
+    Boolean(nameA && nameB) &&
+    latDiff < 0.008 &&
+    lonDiff < 0.008 &&
+    (nameA === nameB || nameA.includes(nameB) || nameB.includes(nameA))
+  ) {
     return true;
   }
 
@@ -710,11 +758,12 @@ async function searchAzerbaijanLocations(rawQuery, signal) {
   const variants = buildQueryVariants(rawQuery);
   let hadAnySuccess = false;
 
-  for (const variant of variants) {
-    const tasks = [
-      fetchGeocoding(variant, signal, 20),
-      fetchNominatimGeocoding(variant, signal, 15)
-    ];
+  for (let idx = 0; idx < variants.length; idx++) {
+    const variant = variants[idx];
+    const tasks = [fetchGeocoding(variant, signal, 20)];
+    if (idx <= 1) {
+      tasks.push(fetchNominatimGeocoding(variant, signal, 15));
+    }
 
     const settled = await Promise.allSettled(tasks);
     const fulfilledLists = [];
@@ -760,7 +809,11 @@ function formatAdminHierarchy(location, includeCountry = true) {
   });
 
   if (includeCountry) {
-    parts.push("Azərbaycan");
+    const countryLabel =
+      location.country || (location.country_code === "AZ" ? "Azərbaycan" : "");
+    if (countryLabel) {
+      parts.push(countryLabel);
+    }
   }
 
   return parts.join(" • ");
@@ -886,47 +939,56 @@ async function ensureRegionsLoaded() {
   if (regionsLoadedFromApi) {
     return true;
   }
+  if (regionsLoadPromise) {
+    return regionsLoadPromise;
+  }
 
   setStatus("info", "Azərbaycan bölgələri API-dən yüklənir...", true);
 
-  try {
-    const batchSize = 8;
-    let anySuccess = false;
+  regionsLoadPromise = (async () => {
+    try {
+      const batchSize = 8;
+      let anySuccess = false;
 
-    for (let i = 0; i < REGION_SEED_PREFIXES.length; i += batchSize) {
-      const batch = REGION_SEED_PREFIXES.slice(i, i + batchSize);
-      const settled = await Promise.allSettled(
-        batch.map((prefix) => fetchGeocoding(prefix, undefined, 100))
-      );
-      if (settled.some((res) => res.status === "fulfilled")) {
-        anySuccess = true;
+      for (let i = 0; i < REGION_SEED_PREFIXES.length; i += batchSize) {
+        const batch = REGION_SEED_PREFIXES.slice(i, i + batchSize);
+        const settled = await Promise.allSettled(
+          batch.map((prefix) => fetchGeocoding(prefix, undefined, 100))
+        );
+        if (settled.some((res) => res.status === "fulfilled")) {
+          anySuccess = true;
+        }
       }
-    }
 
-    if (!anySuccess || apiLocationsMap.size === 0) {
+      if (!anySuccess || apiLocationsMap.size === 0) {
+        if (!panelBrowse.classList.contains("hidden")) {
+          setStatus(
+            "error",
+            "Bölgə məlumatları API-dən alına bilmədi. İnternet bağlantınızı yoxlayın və yenidən cəhd edin."
+          );
+        }
+        return false;
+      }
+
+      regionsLoadedFromApi = true;
+      if (!panelBrowse.classList.contains("hidden")) {
+        setStatus(null, "");
+      }
+      return true;
+    } catch {
       if (!panelBrowse.classList.contains("hidden")) {
         setStatus(
           "error",
-          "Bölgə məlumatları API-dən alına bilmədi. İnternet bağlantınızı yoxlayın və yenidən cəhd edin."
+          "Bölgə məlumatları alınarkən xəta baş verdi. İnternet bağlantınızı yoxlayın."
         );
       }
       return false;
+    } finally {
+      regionsLoadPromise = null;
     }
+  })();
 
-    regionsLoadedFromApi = true;
-    if (!panelBrowse.classList.contains("hidden")) {
-      setStatus(null, "");
-    }
-    return true;
-  } catch {
-    if (!panelBrowse.classList.contains("hidden")) {
-      setStatus(
-        "error",
-        "Bölgə məlumatları alınarkən xəta baş verdi. İnternet bağlantınızı yoxlayın."
-      );
-    }
-    return false;
-  }
+  return regionsLoadPromise;
 }
 
 /**
@@ -964,6 +1026,7 @@ function renderBrowseStage() {
     rootCrumb.type = "button";
     rootCrumb.className = "breadcrumb-btn";
     rootCrumb.addEventListener("click", () => {
+      browseNavigationToken++;
       browsePath = [];
       renderBrowseStage();
     });
@@ -985,6 +1048,7 @@ function renderBrowseStage() {
       node.type = "button";
       node.className = "breadcrumb-btn";
       node.addEventListener("click", () => {
+        browseNavigationToken++;
         browsePath = browsePath.slice(0, idx + 1);
         renderBrowseStage();
       });
@@ -1071,18 +1135,21 @@ function renderBrowseStage() {
     btn.appendChild(tagSpan);
 
     btn.addEventListener("click", async () => {
+      const navToken = ++browseNavigationToken;
       browsePath.push(groupName);
       if (browseFilterInput) {
         browseFilterInput.value = "";
       }
+      renderBrowseStage();
+
       if (depth <= 1) {
         setStatus("info", `${groupName} üzrə məkanlar yoxlanır...`, true);
         await enrichRegionFromApi(groupName);
-        if (!panelBrowse.classList.contains("hidden")) {
+        if (navToken === browseNavigationToken && !panelBrowse.classList.contains("hidden")) {
           setStatus(null, "");
+          renderBrowseStage();
         }
       }
-      renderBrowseStage();
     });
 
     li.appendChild(btn);
@@ -1191,7 +1258,9 @@ function renderCurrentWeather(location, data) {
 
   if (currentWeatherCard) {
     currentWeatherCard.classList.toggle("is-night", isDay === 0);
+    currentWeatherCard.dataset.weather = weatherInfo.icon;
   }
+  document.body.dataset.timeOfDay = isDay === 0 ? "night" : "day";
 
   currentIcon.replaceChildren(createWeatherIcon(weatherInfo.icon, isDay));
 
@@ -1226,19 +1295,27 @@ function renderCurrentWeather(location, data) {
 
   if (typeof current.wind_speed_10m === "number") {
     const dir = formatWindDirection(current.wind_direction_10m);
+    const speedRounded = Math.round(current.wind_speed_10m);
+    const gustRounded =
+      typeof current.wind_gusts_10m === "number" ? Math.round(current.wind_gusts_10m) : null;
     const gust =
-      typeof current.wind_gusts_10m === "number"
-        ? ` (güclənmə ${Math.round(current.wind_gusts_10m)})`
+      gustRounded !== null && gustRounded > speedRounded
+        ? ` • güclənmə ${gustRounded} km/saat`
         : "";
-    metricWind.textContent = `${Math.round(current.wind_speed_10m)} km/saat${dir ? ` • ${dir}` : ""}${gust}`;
+    metricWind.textContent = `${speedRounded} km/saat${dir ? ` • ${dir}` : ""}${gust}`;
   } else {
     metricWind.textContent = "Məlumat yoxdur";
   }
 
-  metricPrecipitation.textContent =
-    typeof current.precipitation === "number"
-      ? `${Math.round(current.precipitation)} mm`
-      : "Məlumat yoxdur";
+  if (typeof current.precipitation === "number") {
+    if (current.precipitation > 0 && current.precipitation < 0.1) {
+      metricPrecipitation.textContent = "<0.1 mm";
+    } else {
+      metricPrecipitation.textContent = `${Number(current.precipitation.toFixed(1))} mm`;
+    }
+  } else {
+    metricPrecipitation.textContent = "Məlumat yoxdur";
+  }
 
   if (metricPressure) {
     metricPressure.textContent =
@@ -1393,10 +1470,11 @@ function renderDailyForecast(data) {
     if (typeof tMin === "number" && typeof tMax === "number") {
       const fill = document.createElement("div");
       fill.className = "daily-bar-fill";
-      const leftPct = ((tMin - weekMin) / rangeSpan) * 100;
-      const widthPct = Math.max(((tMax - tMin) / rangeSpan) * 100, 8);
+      const rawLeft = ((tMin - weekMin) / rangeSpan) * 100;
+      const widthPct = Math.min(100, Math.max(((tMax - tMin) / rangeSpan) * 100, 10));
+      const leftPct = Math.max(0, Math.min(rawLeft, 100 - widthPct));
       fill.style.left = `${leftPct}%`;
-      fill.style.width = `${Math.min(widthPct, 100 - leftPct)}%`;
+      fill.style.width = `${widthPct}%`;
       track.appendChild(fill);
     }
 
@@ -1429,7 +1507,7 @@ function getLastLocation() {
     const raw = localStorage.getItem(LAST_LOCATION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return isValidAzerbaijanLocation(parsed) ? localizeLocationFields(parsed) : null;
+    return isValidLocation(parsed) ? localizeLocationFields(parsed) : null;
   } catch {
     return null;
   }
@@ -1472,6 +1550,7 @@ async function loadWeatherForLocation(location, searchResults = null, scrollInto
     renderHourlyForecast(weatherData);
     renderDailyForecast(weatherData);
 
+    hasRenderedWeather = true;
     weatherContent.classList.remove("hidden");
     setStatus(null, "");
 
@@ -1482,7 +1561,9 @@ async function loadWeatherForLocation(location, searchResults = null, scrollInto
     if (error.name === "AbortError" || currentReqId !== requestCounter) {
       return;
     }
-    weatherContent.classList.add("hidden");
+    if (!hasRenderedWeather) {
+      weatherContent.classList.add("hidden");
+    }
     setStatus(
       "error",
       "Hava məlumatı alınarkən xəta baş verdi. İnternet bağlantınızı yoxlayın və yenidən cəhd edin."
@@ -1553,6 +1634,7 @@ async function handleSearch(rawQuery, autoLoadFirst = false) {
  * "Axtarışla tap" və "Bölgələr üzrə seç" rejimləri arasında keçid.
  */
 async function switchMode(mode) {
+  browseNavigationToken++;
   const isSearch = mode === "search";
 
   tabSearch.classList.toggle("is-active", isSearch);
@@ -1576,8 +1658,21 @@ async function switchMode(mode) {
 tabSearch.addEventListener("click", () => switchMode("search"));
 tabBrowse.addEventListener("click", () => switchMode("browse"));
 
+[tabSearch, tabBrowse].forEach((tab) => {
+  tab.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const nextIsSearch = tab === tabBrowse;
+      const targetTab = nextIsSearch ? tabSearch : tabBrowse;
+      switchMode(nextIsSearch ? "search" : "browse");
+      targetTab.focus();
+    }
+  });
+});
+
 browseBackBtn.addEventListener("click", () => {
   if (browsePath.length > 0) {
+    browseNavigationToken++;
     browsePath.pop();
     if (browseFilterInput) {
       browseFilterInput.value = "";
@@ -1639,13 +1734,14 @@ async function reverseGeocodeCoordinates(latitude, longitude, signal) {
           ""
       );
       if (name) {
+        const countryCode = (addr.country_code || "").toUpperCase();
         return localizeLocationFields({
           id: `geo_${latitude.toFixed(4)}_${longitude.toFixed(4)}`,
           name,
           latitude,
           longitude,
-          country_code: "AZ",
-          country: addr.country || "Azərbaycan",
+          country_code: countryCode || "AZ",
+          country: countryCode === "AZ" || !countryCode ? "Azərbaycan" : (addr.country || countryCode),
           admin1: addr.state || addr.region || "",
           admin2: addr.county || addr.district || "",
           admin3: addr.city || addr.town || "",
